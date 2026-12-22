@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Tapestry – Compagnon Automa</title>
+<meta name="claude:search" content="Application compagnon pour jouer en solo à Tapestry (Stonemaier Games) contre l’Automa et l’Empire de l’ombre. Suit les pistes de développement, les piles de cartes Décision, les tours de revenus et les points de victoire des bots. Interface simple en français, proche d’un feuillet de score.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f0e2;--card:#fffaf0;--ink:#2b2418;--mut:#7a6d56;--acc:#6b4a9e;--bd:#d8ccb0;--ok:#2f7d4f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1a14;--card:#292419;--ink:#efe6d0;--mut:#a99d82;--acc:#b496e6;--bd:#4a4230;--ok:#6fcf97;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1d1a14;--card:#292419;--ink:#efe6d0;--mut:#a99d82;--acc:#b496e6;--bd:#4a4230;--ok:#6fcf97;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Georgia,'Times New Roman',serif}
+main{max-width:720px;margin:0 auto;padding:12px}
+h1{font-size:1.4rem;margin:.2em 0;letter-spacing:.04em;color:var(--acc)}
+h2{font-size:1.05rem;margin:.2em 0 .5em;color:var(--acc)}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+nav button{flex:1;min-width:80px}
+button,select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:7px 10px}
+button{cursor:pointer}button.on,button.p{background:var(--acc);color:#fff;border-color:var(--acc)}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
+.r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;margin:5px 0}
+.big{font-size:1.6rem;font-weight:bold}.mut{color:var(--mut);font-size:.9rem}
+table{width:100%;border-collapse:collapse}td,th{padding:5px 3px;text-align:center;border-bottom:1px solid var(--bd)}td:first-child,th:first-child{text-align:left}
+.n{display:inline-block;min-width:2ch;font-weight:bold}.fav{color:var(--acc)}
+input[type=number]{width:70px}label{display:block;margin:4px 0}
+.box{border-left:4px solid var(--acc);padding:6px 10px;background:var(--bg);border-radius:6px;margin:8px 0}
+</style></head><body><main>
+<h1>TAPESTRY · AUTOMA</h1>
+<div class="mut">Compagnon de jeu solo : l’Automa et l’Empire de l’ombre</div>
+<nav id="nav"></nav><div id="v"></div>
+<div class="r" style="margin-top:14px"><span class="mut">Sauvegarde automatique sur cet appareil.</span><button id="rb" onclick="reset()">Nouvelle partie</button></div>
+</main>
+<script>
+const T={mil:'Militaire',sci:'Science',tec:'Technologie',exp:'Exploration'};
+const def=()=>({tab:0,diff:2,civ:'',favA:'',favE:'',turn:1,prog:14,dec:8,decTot:8,pv:0,terr:0,mon:0,wait:false,msg:'',
+pos:{A:{mil:0,sci:0,tec:0,exp:0},E:{mil:0,sci:0,tec:0,exp:0}},snap:{A:{mil:0,sci:0,tec:0,exp:0},E:{mil:0,sci:0,tec:0,exp:0}},
+m1:1,m2:1,m3:1,era:0,done:false});
+let S=def();
+try{const x=localStorage.getItem('tapAutoma');if(x)S=Object.assign(def(),JSON.parse(x))}catch(e){}
+const save=()=>{try{localStorage.setItem('tapAutoma',JSON.stringify(S))}catch(e){}};
+const TABS=['Mise en place','Partie','Revenus','Aide'];
+const opts=(sel,list)=>list.map(([v,l])=>`<option value="${v}"${v==sel?' selected':''}>${l}</option>`).join('');
+const trk=Object.entries(T);
+function set(k,v){S[k]=v;save();draw()}
+function adj(k,d){S[k]=Math.max(0,S[k]+d);save();draw()}
+function mv(b,t,d){S.pos[b][t]=Math.min(12,Math.max(0,S.pos[b][t]+d));save();draw()}
+function roll(k){const ks=Object.keys(T);let r=ks[Math.floor(Math.random()*4)];
+ if(k=='favE')while(r==S.favA)r=ks[Math.floor(Math.random()*4)];S[k]=r;save();draw()}
+function reset(){if(S.confirm){S=def();S.tab=0}else{S.confirm=true;S.msg='';setTimeout(()=>{S.confirm=false;draw()},4000)}save();draw()}
+function drawPair(){
+ if(S.dec<=0){S.msg='Pile de décision vide : effectuez un tour de revenus.';S.tab=2;save();return draw()}
+ S.dec=Math.max(0,S.dec-2);
+ if(S.dec==0){S.wait=true;S.msg='La pile est maintenant vide. Regardez la carte de piste.'}
+ else S.msg='Paire posée : avancez l’Automa puis l’Empire de l’ombre (utilisez + sur les pistes).';
+ save();draw()}
+function iconAns(y){S.wait=false;if(y){S.msg='Tour de revenus : suivez la procédure.';S.tab=2}else S.msg='Pas d’icône de revenus : avancez l’Automa puis l’Empire de l’ombre.';save();draw()}
+function pvCalc(){let s=0;const d=t=>S.pos.A[t]-S.snap.A[t];
+ s+=(S.terr+S.mon)*S.m1+(d('mil')+d('sci'))*S.m2+(d('exp')+d('tec'))*S.m3+S.era;return s}
+function endIncome(){S.pv+=pvCalc();S.snap=JSON.parse(JSON.stringify(S.pos));S.era=0;
+ if(S.turn>=5){S.done=true;S.msg='Dernier tour de revenus terminé : comptez la fin de partie.';S.tab=1}
+ else{S.turn++;S.prog=Math.max(0,S.prog-2);S.decTot+=2;S.dec=S.decTot;S.msg='Revenus '+(S.turn-1)+' validés. Piles mises à jour.';S.tab=1}
+ save();draw()}
+function stepper(label,k,extra=''){return `<div class="r"><span>${label}</span><span><button onclick="adj('${k}',-1)">−</button> <span class="n">${S[k]}</span> <button onclick="adj('${k}',1)">+</button></span></div>`}
+function tracksTable(){return `<table><tr><th></th><th>Automa</th><th>Ombre</th></tr>`+trk.map(([k,n])=>{
+ const cell=b=>`<button onclick="mv('${b}','${k}',-1)">−</button> <span class="n">${S.pos[b][k]}</span> <button onclick="mv('${b}','${k}',1)">+</button>`;
+ return `<tr><td>${n}${S.favA==k?' <span class="fav" title="favorite Automa">♥A</span>':''}${S.favE==k?' <span class="fav" title="favorite Ombre">♥E</span>':''}</td><td>${cell('A')}</td><td>${cell('E')}</td></tr>`}).join('')+`</table>
+ <div class="mut">Cases 0 à 12. Les monuments des niveaux II–IV vont à celui qui y entre en premier : ajustez le compteur de monuments.</div>`}
+function view0(){const o=opts;const tl=[['','— à tirer —'],...trk.map(([k,n])=>[k,n])];
+ return `<div class="c"><h2>Niveau de difficulté</h2><select onchange="set('diff',+this.value)">${o(S.diff,[[1,'1 · Sous-performant'],[2,'2 · Moyen'],[3,'3 · Légèrement intimidant'],[4,'4 · Quelque peu impressionnant'],[5,'5 · Définitivement incroyable'],[6,'6 · Briseur de rêves']])}</select>
+ <div class="box mut">${[,'Au début du 1er tour de revenus, avancez-vous d’une case sur chaque piste. Recouvrez le tableau avec la carte Revenus correspondante.','Mise en place standard.','Recouvrez le tableau avec la carte Revenus niveau 3.','Recouvrez le tableau avec la carte Revenus niveau 4.','Plateau côté Difficile ; les bots avancent sur la piste favorite au 1er tour de revenus.','Plateau côté Difficile ; seconde civilisation ; les bots avancent sur chaque piste au 1er tour de revenus.'][S.diff]}</div></div>
+ <div class="c"><h2>Pistes favorites</h2>
+ <div class="r"><span>Automa (♥ sur sa civilisation)</span><span><select onchange="set('favA',this.value)">${o(S.favA,tl)}</select> <button onclick="roll('favA')">🎲</button></span></div>
+ <div class="r"><span>Empire de l’ombre (dé ≠ Automa)</span><span><select onchange="set('favE',this.value)">${o(S.favE,tl)}</select> <button onclick="roll('favE')">🎲</button></span></div>
+ <label>Civilisation de l’Automa <input value="${S.civ}" placeholder="ex. Conquérants" oninput="S.civ=this.value;save()"></label></div>
+ <div class="c"><h2>Check-list</h2><div class="mut">• Mise en place 3 joueurs, départ sur « 2/4 ».<br>• Automa : plateau Revenus, 2 avant-postes sur « 3/5 », pions sur 0 PV et au départ de chaque piste.<br>• Empire de l’ombre : 5 pions (un par piste + 1 en réserve), avant-poste sur sa piste favorite.<br>• Retirez les cartes Fresque et civilisations listées dans le livret.<br>• Cartes Décision 8 à 22 → pile de progrès (14 après étape suivante). Mélangez sa carte du dessus avec les cartes 1 à 7 : pile de décision (8 cartes).</div>
+ <button class="p" style="margin-top:8px" onclick="set('tab',1)">Commencer la partie →</button></div>`}
+function view1(){return `<div class="c"><div class="r"><div><div class="mut">Tour de revenus</div><div class="big">${S.turn} / 5</div></div>
+ <div><div class="mut">PV Automa</div><div class="big">${S.pv}</div></div>
+ <div><div class="mut">Pile décision</div><div class="big">${S.dec}</div></div>
+ <div><div class="mut">Pile progrès</div><div class="big">${S.prog}</div></div></div>
+ ${S.msg?`<div class="box">${S.msg}</div>`:''}
+ ${S.wait?`<div class="r"><span>Icône de revenus sur la carte de piste ?</span><span><button class="p" onclick="iconAns(1)">Oui</button> <button onclick="iconAns(0)">Non</button></span></div>`:
+ `<button class="p" style="width:100%" onclick="drawPair()"${S.done?' disabled':''}>Tour des bots : poser la paire de cartes</button>`}
+ <div class="mut" style="margin-top:6px">1. Défaussez l’ancienne paire. 2. Posez 2 cartes au hasard (gauche = piste, droite = priorité). 3. Avancez l’Automa puis l’Empire de l’ombre.</div></div>
+ <div class="c"><h2>Pistes de développement</h2>${tracksTable()}</div>
+ <div class="c"><h2>Automa</h2>${stepper('Territoires contrôlés','terr')}${stepper('Monuments sur son plateau','mon')}${stepper('PV (ajustement manuel)','pv')}</div>`}
+function view2(){const d=t=>S.pos.A[t]-S.snap.A[t];const sel=k=>`<select onchange="set('${k}',+this.value)">${[1,2,3,4].map(x=>`<option${S[k]==x?' selected':''} value="${x}">×${x}</option>`).join('')}</select>`;
+ return `<div class="c"><h2>Tour de revenus ${S.turn}${S.done?' (terminé)':''}</h2><ol class="mut" style="margin:0 0 0 18px;padding:0;color:var(--ink)">
+ <li>Piste favorite d’un bot à la fin, ou dépassée par un autre pion : changez-la selon la carte Civilisation et déplacez son avant-poste.</li>
+ <li>Avancez les 2 bots avec la dernière paire de cartes Décision (Automa : gagne les bénéfices).</li>
+ <li>Bonus de revenus de la civilisation ${S.civ?'('+S.civ+')':''}.</li>
+ <li>Calcul des PV ci-dessous (multiplicateurs du plateau, premier non recouvert).</li>
+ <li>Ajoutez 2 cartes de la pile de progrès à la défausse, posez 1 carte Fresque sur l’espace libre le plus à gauche, mélangez la pile de décision.</li></ol></div>
+ <div class="c"><h2>Points de victoire de l’Automa</h2>
+ <div class="r"><span>Territoires + monuments (${S.terr} + ${S.mon})</span>${sel('m1')}</div>
+ <div class="r"><span>Cases Militaire + Science (${d('mil')+d('sci')})</span>${sel('m2')}</div>
+ <div class="r"><span>Cases Exploration + Technologie (${d('exp')+d('tec')})</span>${sel('m3')}</div>
+ ${stepper('PV si 1er à entrer dans une nouvelle ère','era')}
+ <div class="r"><b>Total à gagner</b><span class="big">+${pvCalc()}</span></div>
+ <button class="p" style="width:100%" onclick="endIncome()"${S.done?' disabled':''}>${S.turn>=5?'Terminer le dernier tour de revenus':'Valider et passer au tour suivant'}</button>
+ <div class="mut" style="margin-top:6px">Valider : ajoute les PV, mémorise les positions, retire 2 cartes de la pile de progrès et reforme la pile de décision.</div></div>`}
+function view3(){return `<div class="c"><h2>Avancer sur une piste</h2><div class="mut">Pistes valides selon l’indicateur de la carte de piste : toutes celles non terminées, ou la plus courte distance à un monument/à la fin. En cas d’égalité : première piste de la priorité (haut → bas pour l’Automa, bas → haut pour l’Ombre).</div></div>
+ <div class="c"><h2>Bénéfices de l’Automa</h2><div class="mut">Dé de science (avec/sans bénéfice) · Technologie : défausse et remplace les 3 cartes · Conquête · Exploration · Militaire/Science/Technologie/Exploration : lancer jusqu’à une piste indiquée, avancer ou reculer · Fresque : carte face cachée. Jamais de ressources ni de bonus. L’Ombre ne gagne rien.</div></div>
+ <div class="c"><h2>Conquête</h2><div class="mut"><b>Adverse</b> : territoire du joueur qu’il peut conquérir ; priorité à l’île centrale, puis priorité d’hexagone ; avant-poste placé, le vôtre est renversé.<br><b>Neutre</b> : hexagones conquérables/explorables ; adjacents à vous seulement avec l’icône ; île centrale, puis territoires du joueur avec 1 seul pion, sinon vos territoires, puis priorité d’hexagone. Tuile piochée au hasard si vide ; avant-poste Ombre renversé si l’icône apparaît.</div></div>
+ <div class="c"><h2>Exploration</h2><div class="mut">Hexagone explorable le plus éloigné de vos territoires (sauf si Militaire est favorite), puis priorité d’hexagone.</div></div>
+ <div class="c"><h2>Embuscade</h2><div class="mut">Vous attaquez l’Automa : défaussez ses cartes Fresque au hasard jusqu’à une Embuscade (il garde le territoire, votre avant-poste est renversé) ou jusqu’à ce qu’il n’en ait plus.</div></div>
+ <div class="c"><h2>Fin de partie</h2><div class="mut">Après le 5e tour de revenus, comparez vos PV et ceux de l’Automa. L’Empire de l’ombre ne compte pas.</div></div>`}
+function draw(){document.getElementById('nav').innerHTML=TABS.map((t,i)=>`<button class="${S.tab==i?'on':''}" onclick="set('tab',${i})">${t}</button>`).join('');
+ document.getElementById('rb').textContent=S.confirm?'Confirmer ?':'Nouvelle partie';document.getElementById('v').innerHTML=[view0,view1,view2,view3][S.tab]()}
+draw();
+</script></body></html>
